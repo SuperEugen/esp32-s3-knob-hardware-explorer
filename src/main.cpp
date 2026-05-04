@@ -1,10 +1,13 @@
 /*
- * Test App for Waveshare ESP32-Knob — Hardware Explorer v0.3
+ * Test App for Waveshare ESP32-Knob — Hardware Explorer v0.4
  * Target board: Waveshare ESP32-S3-Knob-Touch-LCD-1.8 (N16R8)
  *
  * Walks through every peripheral once at boot and reports the result on
  * USB-CDC serial: I²C scan, battery ADC, backlight, DRV2605 LRA haptics,
  * rotary encoder, CST816 touch, WiFi scan, PCM5100A audio DAC, PDM mic.
+ *
+ * v0.3:  Hardware Explorer (alle Peripherie verifiziert, inkl. Audio + Mic)
+ * v0.4:  LVGL v9.5 + Arduino_GFX auf ST77916 QSPI 360x360 — "Hello Knob"
  *
  * Build settings live in platformio.ini.
  * Custom board JSON: boards/waveshare_knob_18.json
@@ -23,6 +26,7 @@
 #include "freertos/task.h"
 #include "driver/i2s_pdm.h"
 #include "driver/gpio.h"
+#include "display.h"
 
 // ── Pin-Definitionen ───────────────────────────────────────────────────────
 #define PIN_LCD_BL        47
@@ -59,6 +63,7 @@ void testEncoder();
 void testWiFi();
 void testAudio();
 void testMicrophone();
+void testLVGL();
 bool initAudioDAC();
 void drv_write(uint8_t reg, uint8_t val);
 
@@ -301,6 +306,29 @@ void testMicrophone() {
     printf("[MIC] ?? Kaum Signal - Pin oder Init Problem?\n");
 }
 
+// ── LVGL Display Test (v0.4) ───────────────────────────────────────────────
+void testLVGL() {
+  printf("\n[LVG] LVGL Hello-World Test\n");
+  if (!display_init()) {
+    printf("[LVG] FEHLER: display_init() fehlgeschlagen\n");
+    return;
+  }
+
+  // Optional: nacktes Arduino_GFX-Pattern fuer Display-Diagnose.
+  // Auskommentiert lassen im normalen Betrieb. Bei Display-Problemen
+  // einkommentieren — zeigt R/G/B/Streifen/Kreuz/Ecken-Text VOR LVGL.
+  // display_test_pattern();
+
+  // LVGL freigeben: erst hier darf loop() lv_timer_handler() rufen.
+  display_enable_lvgl();
+
+  // LVGL Hello-Welt
+  printf("[LVG] Jetzt LVGL UI...\n");
+  display_show_hello();
+  printf("[LVG] UI laeuft, loop() haelt sie am Leben.\n");
+  printf("[LVG] OK\n");
+}
+
 // ── System-Info (Sanity-Check) ─────────────────────────────────────────────
 void printSystemInfo() {
   printf("\n[SYS] Chip:       %s rev %d  (%d cores)\n",
@@ -342,13 +370,14 @@ void hardware_explorer_task(void* param) {
 
   i2cScan();
   testBattery();
-  testDisplayBacklight();
+  // testDisplayBacklight();   // disabled in v0.4 — LVGL uebernimmt Backlight (Pin 47)
   testVibration();
   testEncoder();   // 5 Sek drehen
   testTouch();     // 5 Sek antippen
   testWiFi();
   testAudio();     // Kopfhoerer rein! 3 Sek Ton
   testMicrophone(); // 3 Sek sprechen/klopfen
+  testLVGL();      // v0.4 — Display + LVGL Hello-World
 
   printf("\n===========================================\n");
   printf("  DONE - alle Tests abgeschlossen\n");
@@ -369,5 +398,9 @@ void setup() {
 }
 
 void loop() {
-  vTaskDelay(pdMS_TO_TICKS(1000));
+  // LVGL weiter ticken lassen, damit das Hello-Bild stehen bleibt.
+  // Falls display_init() fehlgeschlagen ist, schadet display_tick() nicht
+  // (lv_timer_handler() ist tolerant gegenueber leerer Display-Liste).
+  display_tick();
+  vTaskDelay(pdMS_TO_TICKS(5));
 }
